@@ -74,17 +74,18 @@ describe('defaultGitOperations', () => {
     expect(result).toBeNull();
   });
 
-  it('getCommitsSinceTag parses commits', async () => {
+  it('getCommitsSinceTag preserves pipes in the subject and author', async () => {
+    const header = ['abc123', 'feat: accept string | number', 'John | Acme', '2024-01-01'];
     mockExeca.mockResolvedValueOnce({
-      stdout: 'abc123|feat: add feature|John|2024-01-01\nfile1.ts\nfile2.ts',
+      stdout: `${header.join('\0')}\nfile1.ts\nfile2.ts`,
       // biome-ignore lint/suspicious/noExplicitAny: Mock return type
     } as any);
     const result = await defaultGitOperations.getCommitsSinceTag('v1.0.0', '/project');
     expect(result).toEqual([
       {
         hash: 'abc123',
-        message: 'feat: add feature',
-        author: 'John',
+        message: 'feat: accept string | number',
+        author: 'John | Acme',
         date: '2024-01-01',
         files: ['file1.ts', 'file2.ts'],
       },
@@ -97,7 +98,7 @@ describe('defaultGitOperations', () => {
     await defaultGitOperations.getCommitsSinceTag(null, '/project');
     expect(mockExeca).toHaveBeenCalledWith(
       'git',
-      ['log', '--pretty=format:%H|%s|%an|%aI', '--name-only', 'HEAD'],
+      ['log', '--pretty=format:%H%x00%s%x00%an%x00%aI', '--name-only', 'HEAD'],
       { cwd: '/project' },
     );
   });
@@ -110,8 +111,10 @@ describe('defaultGitOperations', () => {
   });
 
   it('getCommitsSinceTag handles multiple commits', async () => {
+    const first = ['abc', 'feat: one', 'A', '2024-01-01'].join('\0');
+    const second = ['def', 'fix: two', 'B', '2024-01-02'].join('\0');
     mockExeca.mockResolvedValueOnce({
-      stdout: 'abc|feat: one|A|2024-01-01\nf1.ts\n\ndef|fix: two|B|2024-01-02\nf2.ts',
+      stdout: `${first}\nf1.ts\n\n${second}\nf2.ts`,
       // biome-ignore lint/suspicious/noExplicitAny: Mock return type
     } as any);
     const result = await defaultGitOperations.getCommitsSinceTag('v1.0.0', '/project');
@@ -120,14 +123,14 @@ describe('defaultGitOperations', () => {
 
   it('getCommitsSinceTag skips invalid entries', async () => {
     // biome-ignore lint/suspicious/noExplicitAny: Mock return type
-    mockExeca.mockResolvedValueOnce({ stdout: '|\n\nabc|msg|A|D\nf.ts' } as any);
+    mockExeca.mockResolvedValueOnce({ stdout: '\0\n\nabc\0msg\0A\0D\nf.ts' } as any);
     const result = await defaultGitOperations.getCommitsSinceTag('v1.0.0', '/project');
     expect(result).toHaveLength(1);
   });
 
   it('getCommitsSinceTag handles missing author/date', async () => {
     // biome-ignore lint/suspicious/noExplicitAny: Mock return type
-    mockExeca.mockResolvedValueOnce({ stdout: 'abc|msg||\nf.ts' } as any);
+    mockExeca.mockResolvedValueOnce({ stdout: 'abc\0msg\0\0\nf.ts' } as any);
     const result = await defaultGitOperations.getCommitsSinceTag('v1.0.0', '/project');
     expect(result[0].author).toBe('');
     expect(result[0].date).toBe('');

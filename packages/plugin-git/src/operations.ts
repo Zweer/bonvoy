@@ -92,7 +92,7 @@ export const defaultGitOperations: GitOperations = {
     const range = tag ? `${tag}..HEAD` : 'HEAD';
     const { stdout } = await execa(
       'git',
-      ['log', '--pretty=format:%H|%s|%an|%aI', '--name-only', range],
+      ['log', '--pretty=format:%H%x00%s%x00%an%x00%aI', '--name-only', range],
       { cwd },
     );
 
@@ -110,7 +110,7 @@ export const defaultGitOperations: GitOperations = {
     for (const entry of entries) {
       const lines = entry.split('\n');
       const [firstLine, ...fileLines] = lines;
-      const [hash, message, author, date] = firstLine.split('|');
+      const [hash, message, author, date] = firstLine.split('\0');
       if (hash && message) {
         commits.push({
           hash,
